@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", "Noto Sans Kannada", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Public Sans", "Noto Sans Kannada", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body {
+  min-height: 100%;
+  font-family: var(--font-sans);
+}
+
+/* Refreshed coastal aqua-mist background with subtle water-ripple light depth.
+   Preserves all Aqua Connect card layouts, contrast, and typography. */
+body {
+  background-color: #e6f2f7;
+  background-image:
+    radial-gradient(ellipse 90% 55% at 12% 0%, rgba(14, 165, 233, 0.22), transparent 62%),
+    radial-gradient(ellipse 80% 50% at 88% 8%, rgba(20, 184, 166, 0.18), transparent 60%),
+    radial-gradient(ellipse 70% 55% at 50% 100%, rgba(2, 132, 199, 0.16), transparent 68%),
+    radial-gradient(circle at 22% 42%, rgba(255, 255, 255, 0.55) 0%, transparent 45%),
+    repeating-radial-gradient(
+      circle at 82% 28%,
+      rgba(14, 116, 144, 0.032) 0px,
+      rgba(14, 116, 144, 0.032) 1px,
+      transparent 1px,
+      transparent 38px
+    ),
+    linear-gradient(160deg, #dff0f7 0%, #edf7fb 38%, #e4f3f2 72%, #d8ecf6 100%);
+  background-attachment: fixed;
+  color: #0f172a;
+}
+
+/* Hero band ambient water backdrop matching the refreshed site background */
+.aqua-hero-backdrop {
+  background-image:
+    radial-gradient(ellipse 75% 80% at 8% 12%, rgba(125, 211, 252, 0.28), transparent 60%),
+    radial-gradient(ellipse 65% 70% at 95% 20%, rgba(94, 234, 212, 0.22), transparent 58%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.82) 0%, rgba(240, 249, 255, 0.78) 100%);
+}
+
+/* Subtle glass elevation for primary panels sitting over the aqua background */
+.aqua-surface {
+  background-color: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(8px);
+}

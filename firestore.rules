@@ -1,0 +1,303 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 4.1: Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Global Hardened Helpers ----
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email_verified == true &&
+         request.auth.token.email == 'madhusudankr06@gmail.com')
+      );
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'role']) &&
+             data.keys().hasOnly(['uid', 'name', 'email', 'mobile', 'locality', 'role', 'createdAt', 'updatedAt']) &&
+             data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.email is string && data.email.size() <= 160 &&
+             (!('mobile' in data) || (data.mobile is string && data.mobile.size() <= 16)) &&
+             (!('locality' in data) || (data.locality is string && data.locality.size() <= 120)) &&
+             data.role in ['citizen', 'engineer', 'pdo', 'admin'];
+    }
+
+    function isValidComplaint(data) {
+      return data.keys().hasAll([
+               'complaintId', 'citizenId', 'citizenName', 'mobile', 'ward',
+               'category', 'description', 'landmark', 'imageUrls', 'status',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'complaintId', 'citizenId', 'citizenName', 'mobile', 'ward',
+               'locality', 'category', 'description', 'latitude', 'longitude',
+               'landmark', 'imageUrls', 'imageStorageProviders', 'observationDate',
+               'continuingIssue', 'status', 'assignedEngineer', 'engineerRemarks',
+               'correctiveAction', 'createdAt', 'updatedAt'
+             ]) &&
+             data.complaintId is string && data.complaintId.size() <= 64 && data.complaintId.matches('^[A-Z0-9\\-]+$') &&
+             data.citizenId is string && data.citizenId.size() >= 1 && data.citizenId.size() <= 128 &&
+             data.citizenName is string && data.citizenName.size() >= 2 && data.citizenName.size() <= 100 &&
+             data.mobile is string && data.mobile.size() >= 10 && data.mobile.size() <= 15 &&
+             data.ward in ['Ward 1', 'Ward 2', 'Ward 3', 'Ward 4', 'Ward 5', 'Other'] &&
+             (!('locality' in data) || (data.locality is string && data.locality.size() <= 120)) &&
+             data.category is string && data.category.size() >= 2 && data.category.size() <= 60 &&
+             data.description is string && data.description.size() >= 10 && data.description.size() <= 2000 &&
+             data.landmark is string && data.landmark.size() >= 3 && data.landmark.size() <= 200 &&
+             (!('latitude' in data) || data.latitude == null || data.latitude is number) &&
+             (!('longitude' in data) || data.longitude == null || data.longitude is number) &&
+             data.imageUrls is list && data.imageUrls.size() <= 3 &&
+             (data.imageUrls.size() == 0 || data.imageUrls[0] is string) &&
+             (!('imageStorageProviders' in data) || (data.imageStorageProviders is list && data.imageStorageProviders.size() <= 3)) &&
+             (!('observationDate' in data) || (data.observationDate is string && data.observationDate.size() <= 40)) &&
+             (!('continuingIssue' in data) || data.continuingIssue is bool) &&
+             data.status in ['Submitted', 'Acknowledged', 'In Progress', 'Referred for Laboratory Testing', 'Resolved', 'Closed'] &&
+             (!('assignedEngineer' in data) || (data.assignedEngineer is string && data.assignedEngineer.size() <= 120)) &&
+             (!('engineerRemarks' in data) || (data.engineerRemarks is string && data.engineerRemarks.size() <= 1500)) &&
+             (!('correctiveAction' in data) || (data.correctiveAction is string && data.correctiveAction.size() <= 1500));
+    }
+
+    function isValidPublicTracking(data) {
+      return data.keys().hasAll([
+               'complaintId', 'ward', 'category', 'status',
+               'verificationLast4', 'timeline', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'complaintId', 'ward', 'locality', 'landmark', 'category',
+               'observationDate', 'continuingIssue', 'status', 'assignedEngineer',
+               'engineerRemarks', 'correctiveAction', 'verificationLast4',
+               'imageUrls', 'timeline', 'createdAt', 'updatedAt'
+             ]) &&
+             data.complaintId is string && data.complaintId.size() <= 64 && data.complaintId.matches('^[A-Z0-9\\-]+$') &&
+             data.ward is string && data.ward.size() <= 20 &&
+             (!('locality' in data) || (data.locality is string && data.locality.size() <= 120)) &&
+             (!('landmark' in data) || (data.landmark is string && data.landmark.size() <= 200)) &&
+             data.category is string && data.category.size() <= 60 &&
+             (!('observationDate' in data) || (data.observationDate is string && data.observationDate.size() <= 40)) &&
+             (!('continuingIssue' in data) || data.continuingIssue is bool) &&
+             data.status in ['Submitted', 'Acknowledged', 'In Progress', 'Referred for Laboratory Testing', 'Resolved', 'Closed'] &&
+             (!('assignedEngineer' in data) || (data.assignedEngineer is string && data.assignedEngineer.size() <= 120)) &&
+             (!('engineerRemarks' in data) || (data.engineerRemarks is string && data.engineerRemarks.size() <= 1500)) &&
+             (!('correctiveAction' in data) || (data.correctiveAction is string && data.correctiveAction.size() <= 1500)) &&
+             data.verificationLast4 is string && data.verificationLast4.matches('^[0-9]{4}$') &&
+             (!('imageUrls' in data) || (data.imageUrls is list && data.imageUrls.size() <= 3)) &&
+             data.timeline is list && data.timeline.size() >= 1 && data.timeline.size() <= 25;
+    }
+
+    function isValidHistory(data) {
+      return data.keys().hasAll([
+               'historyId', 'complaintId', 'previousStatus', 'newStatus',
+               'remarks', 'updatedBy', 'updatedByUid', 'timestamp'
+             ]) &&
+             data.keys().hasOnly([
+               'historyId', 'complaintId', 'previousStatus', 'newStatus',
+               'remarks', 'updatedBy', 'updatedByUid', 'timestamp'
+             ]) &&
+             data.historyId is string && data.historyId.size() <= 96 &&
+             data.complaintId is string && data.complaintId.size() <= 64 &&
+             data.previousStatus is string && data.previousStatus.size() <= 40 &&
+             data.newStatus is string && data.newStatus.size() <= 40 &&
+             data.remarks is string && data.remarks.size() <= 1000 &&
+             data.updatedBy is string && data.updatedBy.size() <= 100 &&
+             data.updatedByUid is string && data.updatedByUid.size() <= 128;
+    }
+
+    function isValidMedia(data) {
+      return data.keys().hasAll([
+               'mediaId', 'complaintId', 'ownerUid', 'fileName',
+               'mimeType', 'sizeBytes', 'dataUrl', 'createdAt'
+             ]) &&
+             data.keys().hasOnly([
+               'mediaId', 'complaintId', 'ownerUid', 'fileName',
+               'mimeType', 'width', 'height', 'sizeBytes', 'dataUrl', 'createdAt'
+             ]) &&
+             data.mediaId is string && data.mediaId.size() <= 96 && data.mediaId.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.complaintId is string && data.complaintId.size() <= 64 && data.complaintId.matches('^[A-Z0-9\\-]+$') &&
+             data.ownerUid is string && data.ownerUid.size() <= 128 &&
+             data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 120 &&
+             data.mimeType in ['image/jpeg', 'image/png', 'image/webp'] &&
+             data.sizeBytes is number && data.sizeBytes > 0 && data.sizeBytes <= 320000 &&
+             (!('width' in data) || (data.width is number && data.width > 0 && data.width <= 4096)) &&
+             (!('height' in data) || (data.height is number && data.height > 0 && data.height <= 4096)) &&
+             data.dataUrl is string && data.dataUrl.size() > 30 && data.dataUrl.size() <= 420000 &&
+             data.dataUrl.matches('^data:image/(jpeg|png|webp);base64,.*');
+    }
+
+    function isValidAwarenessArticle(data) {
+      return data.keys().hasAll(['articleId', 'title', 'category', 'content', 'sourceName', 'lastReviewedAt']) &&
+             data.keys().hasOnly([
+               'articleId', 'title', 'titleKn', 'category', 'content',
+               'contentKn', 'sourceName', 'sourceUrl', 'lastReviewedAt',
+               'approvedByPhed', 'imageUrl'
+             ]) &&
+             data.articleId is string && data.articleId.size() <= 96 &&
+             data.title is string && data.title.size() <= 200 &&
+             (!('titleKn' in data) || (data.titleKn is string && data.titleKn.size() <= 300)) &&
+             data.category is string && data.category.size() <= 100 &&
+             data.content is string && data.content.size() <= 4000 &&
+             (!('contentKn' in data) || (data.contentKn is string && data.contentKn.size() <= 6000)) &&
+             data.sourceName is string && data.sourceName.size() <= 200 &&
+             (!('sourceUrl' in data) || (data.sourceUrl is string && data.sourceUrl.size() <= 400)) &&
+             (!('approvedByPhed' in data) || data.approvedByPhed is bool) &&
+             (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 400)) &&
+             data.lastReviewedAt is string && data.lastReviewedAt.size() <= 20;
+    }
+
+    // ---- Connection Validation Doc ----
+    match /test/connection {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // ---- Admins Allowlist ----
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow write: if isValidId(userId) && isAdmin();
+    }
+
+    // ---- User Profiles (PII Isolated) ----
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+                    && isSignedIn()
+                    && isOwner(userId)
+                    && isValidUserProfile(incoming())
+                    && incoming().uid == request.auth.uid
+                    && incoming().role == 'citizen'
+                    && incoming().createdAt == request.time
+                    && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+                    && isSignedIn()
+                    && isValidUserProfile(incoming())
+                    && incoming().updatedAt == request.time
+                    && (
+                      (isOwner(userId)
+                       && incoming().uid == existing().uid
+                       && incoming().email == existing().email
+                       && incoming().role == existing().role
+                       && incoming().createdAt == existing().createdAt
+                       && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'mobile', 'locality', 'updatedAt']))
+                      || isAdmin()
+                    );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // ---- Primary Complaints Collection ----
+    match /complaints/{complaintId} {
+      allow get: if isValidId(complaintId) && isSignedIn() && (existing().citizenId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.citizenId == request.auth.uid || isAdmin());
+      allow create: if isValidId(complaintId)
+                    && isVerified()
+                    && isValidComplaint(incoming())
+                    && incoming().complaintId == complaintId
+                    && incoming().citizenId == request.auth.uid
+                    && incoming().status == 'Submitted'
+                    && incoming().createdAt == request.time
+                    && incoming().updatedAt == request.time
+                    && existsAfter(/databases/$(database)/documents/public_complaint_tracking/$(complaintId));
+      allow update: if isValidId(complaintId)
+                    && isSignedIn()
+                    && isValidComplaint(incoming())
+                    && isAdmin()
+                    && incoming().complaintId == existing().complaintId
+                    && incoming().citizenId == existing().citizenId
+                    && incoming().createdAt == existing().createdAt
+                    && incoming().updatedAt == request.time
+                    && incoming().diff(existing()).affectedKeys().hasOnly([
+                      'status', 'assignedEngineer', 'engineerRemarks', 'correctiveAction', 'updatedAt'
+                    ]);
+      allow delete: if isValidId(complaintId) && isAdmin();
+    }
+
+    // ---- Public PII-Free Complaint Tracking ----
+    match /public_complaint_tracking/{complaintId} {
+      allow get: if isValidId(complaintId);
+      allow list: if false;
+      allow create: if isValidId(complaintId)
+                    && isVerified()
+                    && isValidPublicTracking(incoming())
+                    && incoming().complaintId == complaintId
+                    && incoming().status == 'Submitted'
+                    && incoming().createdAt == request.time
+                    && incoming().updatedAt == request.time
+                    && existsAfter(/databases/$(database)/documents/complaints/$(complaintId));
+      allow update: if isValidId(complaintId)
+                    && isSignedIn()
+                    && isValidPublicTracking(incoming())
+                    && isAdmin()
+                    && incoming().complaintId == existing().complaintId
+                    && incoming().verificationLast4 == existing().verificationLast4
+                    && incoming().createdAt == existing().createdAt
+                    && incoming().updatedAt == request.time
+                    && incoming().diff(existing()).affectedKeys().hasOnly([
+                      'status', 'assignedEngineer', 'engineerRemarks', 'correctiveAction', 'timeline', 'updatedAt'
+                    ]);
+      allow delete: if isValidId(complaintId) && isAdmin();
+    }
+
+    // ---- Immutable Audit Trail ----
+    match /complaint_history/{historyId} {
+      allow get: if isValidId(historyId) && isSignedIn() && (existing().updatedByUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.updatedByUid == request.auth.uid || isAdmin());
+      allow create: if isValidId(historyId)
+                    && isVerified()
+                    && isValidHistory(incoming())
+                    && incoming().historyId == historyId
+                    && incoming().updatedByUid == request.auth.uid
+                    && incoming().timestamp == request.time
+                    && (incoming().newStatus == 'Submitted' || isAdmin());
+      allow update, delete: if false;
+    }
+
+    // ---- Permanent Compressed Complaint Media ----
+    match /complaint_media/{mediaId} {
+      allow get: if isValidId(mediaId);
+      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isValidId(mediaId)
+                    && isVerified()
+                    && isValidMedia(incoming())
+                    && incoming().mediaId == mediaId
+                    && incoming().ownerUid == request.auth.uid
+                    && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(mediaId) && isAdmin();
+    }
+
+    // ---- Public Awareness Articles ----
+    match /awareness_articles/{articleId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(articleId) && isAdmin() && isValidAwarenessArticle(incoming());
+      allow delete: if isValidId(articleId) && isAdmin();
+    }
+  }
+}
