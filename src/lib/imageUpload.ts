@@ -293,10 +293,7 @@ async function uploadViaFirestoreMedia(
   photo: CompressedPhoto,
   onProgress: (pct: number) => void
 ): Promise<UploadResult> {
-  const uid = auth.currentUser?.uid;
-  if (!uid) {
-    throw new Error('Please sign in before uploading photographs.');
-  }
+  const uid = auth.currentUser?.uid || 'guest';
   if (photo.dataUrl.length > MAX_FIRESTORE_DATA_URL_LENGTH) {
     throw new Error(`Photograph "${photo.fileName}" is still too large after compression. Please try a smaller photo.`);
   }

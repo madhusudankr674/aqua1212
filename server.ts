@@ -16,10 +16,12 @@ async function startServer() {
   app.use(express.json({ limit: '8mb' }));
 
   app.get('/api/health', (_req, res) => {
+    const blobToken = (process.env.BLOB_READ_WRITE_TOKEN || '').trim();
+    const hasBlob = blobToken.startsWith('vercel_blob_rw_');
     res.json({
       ok: true,
       service: 'aqua-connect',
-      uploadStorage: process.env.BLOB_READ_WRITE_TOKEN
+      uploadStorage: hasBlob
         ? 'vercel-blob'
         : process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_UPLOAD_PRESET
           ? 'cloudinary'

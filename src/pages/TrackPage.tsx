@@ -4,7 +4,7 @@ import { AlertCircle, CheckCircle2, Clock, Loader2, Search } from 'lucide-react'
 import { MediaImage } from '../components/MediaImage';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
-import { fetchMyComplaints, lookupPublicComplaint } from '../lib/complaints';
+import { fetchMyComplaints, getRecentReceipts, lookupPublicComplaint, type LocalReceipt } from '../lib/complaints';
 import {
   COMPLAINT_STATUSES,
   extractLast4Digits,
@@ -25,6 +25,7 @@ export function TrackPage() {
   const [result, setResult] = useState<PublicComplaintTracking | null>(null);
 
   const [myReports, setMyReports] = useState<ComplaintRecord[]>([]);
+  const [recentReceipts, setRecentReceipts] = useState<LocalReceipt[]>([]);
   const [loadingMine, setLoadingMine] = useState(false);
 
   const runSearch = async (id: string, verify: string) => {
@@ -62,6 +63,7 @@ export function TrackPage() {
   }, [searchParams]);
 
   useEffect(() => {
+    setRecentReceipts(getRecentReceipts());
     if (!firebaseUser) {
       setMyReports([]);
       return;
@@ -283,6 +285,36 @@ export function TrackPage() {
               })}
             </div>
           )}
+        </section>
+      )}
+      {!firebaseUser && recentReceipts.length > 0 && (
+        <section className="space-y-4">
+          <h2 className="font-display text-xl font-bold text-slate-900">Your Recent Submissions</h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {recentReceipts.map((item) => (
+              <button
+                key={item.complaintId}
+                type="button"
+                onClick={() => {
+                  setComplaintId(item.complaintId);
+                  setLast4(item.last4);
+                  void runSearch(item.complaintId, item.last4);
+                }}
+                className="aqua-surface text-left rounded-xl border border-sky-200/80 p-5 space-y-2 hover:border-sky-400 transition-colors cursor-pointer"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-sm font-bold text-sky-900 tabular-nums">{item.complaintId}</span>
+                  <span className="rounded border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-800">
+                    {item.status}
+                  </span>
+                </div>
+                <p className="text-sm font-medium text-slate-900">{item.category}</p>
+                <p className="text-xs text-slate-600">
+                  {item.ward} · {item.landmark} · {item.photoCount} photo(s)
+                </p>
+              </button>
+            ))}
+          </div>
         </section>
       )}
     </div>

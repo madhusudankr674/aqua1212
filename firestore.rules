@@ -217,10 +217,12 @@ service cloud.firestore {
       allow get: if isValidId(complaintId) && isSignedIn() && (existing().citizenId == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (resource.data.citizenId == request.auth.uid || isAdmin());
       allow create: if isValidId(complaintId)
-                    && isVerified()
                     && isValidComplaint(incoming())
                     && incoming().complaintId == complaintId
-                    && incoming().citizenId == request.auth.uid
+                    && (
+                      (isSignedIn() && incoming().citizenId == request.auth.uid) ||
+                      (!isSignedIn() && incoming().citizenId == 'guest')
+                    )
                     && incoming().status == 'Submitted'
                     && incoming().createdAt == request.time
                     && incoming().updatedAt == request.time
@@ -244,7 +246,6 @@ service cloud.firestore {
       allow get: if isValidId(complaintId);
       allow list: if false;
       allow create: if isValidId(complaintId)
-                    && isVerified()
                     && isValidPublicTracking(incoming())
                     && incoming().complaintId == complaintId
                     && incoming().status == 'Submitted'
@@ -270,12 +271,13 @@ service cloud.firestore {
       allow get: if isValidId(historyId) && isSignedIn() && (existing().updatedByUid == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (resource.data.updatedByUid == request.auth.uid || isAdmin());
       allow create: if isValidId(historyId)
-                    && isVerified()
                     && isValidHistory(incoming())
                     && incoming().historyId == historyId
-                    && incoming().updatedByUid == request.auth.uid
                     && incoming().timestamp == request.time
-                    && (incoming().newStatus == 'Submitted' || isAdmin());
+                    && (
+                      (isSignedIn() && incoming().updatedByUid == request.auth.uid && (incoming().newStatus == 'Submitted' || isAdmin())) ||
+                      (!isSignedIn() && incoming().updatedByUid == 'guest' && incoming().newStatus == 'Submitted')
+                    );
       allow update, delete: if false;
     }
 
@@ -284,10 +286,12 @@ service cloud.firestore {
       allow get: if isValidId(mediaId);
       allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
       allow create: if isValidId(mediaId)
-                    && isVerified()
                     && isValidMedia(incoming())
                     && incoming().mediaId == mediaId
-                    && incoming().ownerUid == request.auth.uid
+                    && (
+                      (isSignedIn() && incoming().ownerUid == request.auth.uid) ||
+                      (!isSignedIn() && incoming().ownerUid == 'guest')
+                    )
                     && incoming().createdAt == request.time;
       allow update: if false;
       allow delete: if isValidId(mediaId) && isAdmin();

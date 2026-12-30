@@ -93,10 +93,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await loadUserProfile(cred.user);
       }
     } catch (err) {
-      const message =
-        err instanceof Error
-          ? err.message.replace(/^Firebase:\s*/i, '')
-          : 'Unable to sign in with Google. Please try again.';
+      const code = (err as { code?: string })?.code || '';
+      const rawMessage = err instanceof Error ? err.message : '';
+      let message = rawMessage.replace(/^Firebase:\s*/i, '') || 'Unable to sign in with Google. Please try again.';
+      if (code === 'auth/unauthorized-domain' || rawMessage.includes('auth/unauthorized-domain')) {
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+        message = `Sign-in is not yet authorized for "${host}". Add "${host}" in Firebase Console → Authentication → Settings → Authorized domains, then retry.`;
+      } else if (code === 'auth/popup-blocked') {
+        message = 'Your browser blocked the Google sign-in popup. Please allow popups for this site and try again.';
+      } else if (code === 'auth/popup-closed-by-user') {
+        message = 'Sign-in window was closed before completing. Please try again.';
+      }
       setAuthError(message);
     } finally {
       setSigningIn(false);

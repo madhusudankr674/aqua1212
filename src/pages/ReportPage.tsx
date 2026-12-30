@@ -133,8 +133,7 @@ export function ReportPage() {
     setSubmitError(null);
 
     if (!firebaseUser) {
-      setSubmitError('Please sign in with Google before submitting your water issue report.');
-      return;
+      // Allow direct submission without requiring Google Sign-In (avoids auth/unauthorized-domain blockers)
     }
 
     const input = {
@@ -213,7 +212,7 @@ export function ReportPage() {
       setSubmittingStage('saving');
       const created = await createComplaint({
         complaintId,
-        citizenUid: firebaseUser.uid,
+        citizenUid: firebaseUser?.uid || 'guest',
         input,
         imageUrls: uploadedUrls,
         imageStorageProviders: storageProviders,
@@ -329,13 +328,17 @@ export function ReportPage() {
       <DisclaimerBanner compact />
 
       {!firebaseUser && (
-        <div className="aqua-surface rounded-2xl border border-sky-200 p-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1">
-            <h2 className="font-display text-base font-bold text-slate-900">{t.report.signInPromptTitle}</h2>
-            <p className="text-sm text-slate-600">{t.report.signInPromptDesc}</p>
+        <div className="aqua-surface rounded-2xl border border-sky-200 p-4 sm:p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-0.5">
+            <h2 className="font-display text-sm font-bold text-slate-900">
+              Direct Reporting Enabled — Google Sign-In is Optional
+            </h2>
+            <p className="text-xs text-slate-600">
+              You can upload photos and submit your report right away below, or optionally sign in with Google to sync reports across devices.
+            </p>
             {authError && (
-              <p role="alert" className="text-xs font-medium text-rose-700 pt-1">
-                {authError}
+              <p role="alert" className="text-xs font-medium text-amber-800 pt-1">
+                {authError} You can still submit your report directly below without signing in.
               </p>
             )}
           </div>
@@ -343,10 +346,10 @@ export function ReportPage() {
             type="button"
             onClick={() => void signInWithGoogle()}
             disabled={signingIn}
-            className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-sky-800 disabled:opacity-60 whitespace-nowrap cursor-pointer"
+            className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 rounded-lg border border-sky-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-sky-50 disabled:opacity-60 whitespace-nowrap cursor-pointer"
           >
-            {signingIn ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
-            <span>{signingIn ? 'Signing in...' : t.report.signInBtn}</span>
+            {signingIn ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4 text-sky-700" />}
+            <span>{signingIn ? 'Signing in...' : 'Optional: Sign in'}</span>
           </button>
         </div>
       )}
@@ -711,7 +714,7 @@ export function ReportPage() {
         <div className="pt-2 flex flex-wrap items-center gap-4">
           <button
             type="submit"
-            disabled={isBusy || !firebaseUser}
+            disabled={isBusy}
             className="w-full sm:w-auto inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg bg-sky-700 px-8 py-3 text-sm font-semibold text-white transition-colors hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
           >
             {submittingStage !== 'idle' && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
@@ -723,9 +726,6 @@ export function ReportPage() {
                   : t.report.submitBtn}
             </span>
           </button>
-          {!firebaseUser && (
-            <span className="text-xs text-slate-600">Sign in above to enable report submission.</span>
-          )}
         </div>
       </form>
     </div>

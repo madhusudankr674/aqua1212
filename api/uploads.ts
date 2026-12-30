@@ -75,7 +75,9 @@ export default async function handler(req: any, res: any) {
   }
 
   if (req.method === 'GET') {
-    const provider = process.env.BLOB_READ_WRITE_TOKEN
+    const blobToken = (process.env.BLOB_READ_WRITE_TOKEN || '').trim();
+    const hasBlob = blobToken.startsWith('vercel_blob_rw_');
+    const provider = hasBlob
       ? 'vercel-blob'
       : process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_UPLOAD_PRESET
         ? 'cloudinary'
@@ -99,61 +101,82 @@ export default async function handler(req: any, res: any) {
     const objectKey = `aquaconnect/complaints/${complaintSegment}/${safeName}_${Date.now()}.${parsed.extension}`;
 
     // 1. Permanent storage via Vercel Blob (recommended for Vercel production)
-    if (process.env.BLOB_READ_WRITE_TOKEN) {
-      const blob = await put(objectKey, parsed.buffer, {
-        access: 'public',
-        contentType: parsed.mimeType,
-        addRandomSuffix: true,
-        token: process.env.BLOB_READ_WRITE_TOKEN,
-      });
-      return res.status(200).json({
-        ok: true,
-        url: blob.url,
-        pathname: blob.pathname,
-        provider: 'vercel-blob',
-        sizeBytes: parsed.buffer.length,
-        mimeType: parsed.mimeType,
-      });
+    let blobWarning: string | undefined;
+    const blobToken = (process.env.BLOB_READ_WRITE_TOKEN || '').trim();
+    if (blobToken) {
+      if (!blobToken.startsWith('vercel_blob_rw_')) {
+        blobWarning = 'BLOB_READ_WRITE_TOKEN does not match the Vercel Blob read-write token format.';
+        console.warn('[api/uploads]', blobWarning);
+      } else {
+        try {
+          const blob = await put(objectKey, parsed.buffer, {
+            access: 'public',
+            contentType: parsed.mimeType,
+            addRandomSuffix: true,
+            token: blobToken,
+          });
+          return res.status(200).json({
+            ok: true,
+            url: blob.url,
+            pathname: blob.pathname,
+            provider: 'vercel-blob',
+            sizeBytes: parsed.buffer.length,
+            mimeType: parsed.mimeType,
+          });
+        } catch (blobErr) {
+          blobWarning = blobErr instanceof Error ? blobErr.message : 'Vercel Blob rejected the upload.';
+          console.warn('[api/uploads] Vercel Blob upload failed, falling back:', blobWarning);
+        }
+      }
     }
 
     // 2. Permanent storage via Cloudinary unsigned upload preset
-    const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
-    const uploadPreset = process.env.CLOUDINARY_UPLOAD_PRESET;
+    let cloudWarning: string | undefined;
+    const cloudName = (process.env.CLOUDINARY_CLOUD_NAME || '').trim();
+    const uploadPreset = (process.env.CLOUDINARY_UPLOAD_PRESET || '').trim();
     if (cloudName && uploadPreset) {
-      const formData = new FormData();
-      const uint8 = new Uint8Array(parsed.buffer);
-      formData.append('file', new Blob([uint8], { type: parsed.mimeType }), `${safeName}.${parsed.extension}`);
-      formData.append('upload_preset', uploadPreset);
-      formData.append('folder', `aquaconnect/complaints/${complaintSegment}`);
+      try {
+        const formData = new FormData();
+        const uint8 = new Uint8Array(parsed.buffer);
+        formData.append('file', new Blob([uint8], { type: parsed.mimeType }), `${safeName}.${parsed.extension}`);
+        formData.append('upload_preset', uploadPreset);
+        formData.append('folder', `aquaconnect/complaints/${complaintSegment}`);
 
-      const cloudResp = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`, {
-        method: 'POST',
-        body: formData,
-      });
+        const cloudResp = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`, {
+          method: 'POST',
+          body: formData,
+        });
 
-      if (!cloudResp.ok) {
-        const errPayload = await cloudResp.json().catch(() => ({}));
-        throw new Error(errPayload?.error?.message || 'Cloudinary upload failed.');
+        if (!cloudResp.ok) {
+          const errPayload = await cloudResp.json().catch(() => ({}));
+          throw new Error(errPayload?.error?.message || `Cloudinary returned HTTP ${cloudResp.status}.`);
+        }
+
+        const uploaded = await cloudResp.json();
+        return res.status(200).json({
+          ok: true,
+          url: uploaded.secure_url,
+          publicId: uploaded.public_id,
+          provider: 'cloudinary',
+          sizeBytes: parsed.buffer.length,
+          mimeType: parsed.mimeType,
+        });
+      } catch (cloudErr) {
+        cloudWarning = cloudErr instanceof Error ? cloudErr.message : 'Cloudinary rejected the upload.';
+        console.warn('[api/uploads] Cloudinary upload failed, falling back:', cloudWarning);
       }
-
-      const uploaded = await cloudResp.json();
-      return res.status(200).json({
-        ok: true,
-        url: uploaded.secure_url,
-        publicId: uploaded.public_id,
-        provider: 'cloudinary',
-        sizeBytes: parsed.buffer.length,
-        mimeType: parsed.mimeType,
-      });
     }
 
-    // 3. No external object store token configured yet — signal client to persist
+    // 3. No valid external object store token available — signal client to persist
     // permanently in Firestore `complaint_media` (never temporary local disk).
+    const combinedWarning = [blobWarning, cloudWarning].filter(Boolean).join(' | ');
     return res.status(503).json({
       ok: false,
       code: 'CLOUD_STORAGE_NOT_CONFIGURED',
       fallback: 'firestore-media',
-      error: 'External object storage token is not configured on this server. Using permanent Firestore media storage instead.',
+      error: combinedWarning
+        ? `External storage unavailable (${combinedWarning}). Falling back to permanent Firestore media storage.`
+        : 'External object storage token is not configured on this server. Using permanent Firestore media storage instead.',
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unable to process uploaded image.';

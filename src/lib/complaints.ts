@@ -23,6 +23,39 @@ import {
 import { DEFAULT_AWARENESS_ARTICLES } from './awarenessData';
 import { db, handleFirestoreError, OperationType } from './firebase';
 
+const RECEIPTS_STORAGE_KEY = 'aqua_connect_recent_receipts';
+
+export interface LocalReceipt {
+  complaintId: string;
+  last4: string;
+  category: string;
+  ward: string;
+  landmark: string;
+  photoCount: number;
+  status: ComplaintStatus;
+  createdAtIso: string;
+}
+
+export function getRecentReceipts(): LocalReceipt[] {
+  try {
+    const raw = window.localStorage.getItem(RECEIPTS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.slice(0, 20) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentReceipt(receipt: LocalReceipt): void {
+  try {
+    const existing = getRecentReceipts().filter((r) => r.complaintId !== receipt.complaintId);
+    window.localStorage.setItem(RECEIPTS_STORAGE_KEY, JSON.stringify([receipt, ...existing].slice(0, 20)));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 export async function createComplaint(params: {
   complaintId: string;
   citizenUid: string;
@@ -107,6 +140,17 @@ export async function createComplaint(params: {
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `complaints/${complaintId}`);
   }
+
+  saveRecentReceipt({
+    complaintId,
+    last4,
+    category: input.category,
+    ward: input.ward,
+    landmark: complaint.landmark,
+    photoCount: complaint.imageUrls.length,
+    status: 'Submitted',
+    createdAtIso: nowIso,
+  });
 
   return complaint;
 }
